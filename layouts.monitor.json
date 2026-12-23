@@ -1,0 +1,136 @@
+[
+  {
+    "id": "Landscape - Main and two side panes",
+    "tiles": [
+      {
+        "x": 0.0,
+        "y": 0.0,
+        "width": 0.65,
+        "height": 1.0,
+        "groups": [
+          1
+        ]
+      },
+      {
+        "x": 0.65,
+        "y": 0.0,
+        "width": 0.35,
+        "height": 0.5,
+        "groups": [
+          1,
+          2
+        ]
+      },
+      {
+        "x": 0.65,
+        "y": 0.5,
+        "width": 0.35,
+        "height": 0.5,
+        "groups": [
+          1,
+          2
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Portrait - Three stacked panes",
+    "tiles": [
+      {
+        "x": 0.0,
+        "y": 0.0,
+        "width": 1.0,
+        "height": 0.4,
+        "groups": [
+          1
+        ]
+      },
+      {
+        "x": 0.0,
+        "y": 0.4,
+        "width": 1.0,
+        "height": 0.3,
+        "groups": [
+          1,
+          2
+        ]
+      },
+      {
+        "x": 0.0,
+        "y": 0.7,
+        "width": 1.0,
+        "height": 0.3,
+        "groups": [
+          2
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Landscape - Six panes",
+    "tiles": [
+      {
+        "x": 0.0,
+        "y": 0.0,
+        "width": 0.3,
+        "height": 0.5,
+        "groups": [
+          1,
+          3
+        ]
+      },
+      {
+        "x": 0.0,
+        "y": 0.5,
+        "width": 0.3,
+        "height": 0.5,
+        "groups": [
+          1,
+          3
+        ]
+      },
+      {
+        "x": 0.3,
+        "y": 0.0,
+        "width": 0.4,
+        "height": 0.5,
+        "groups": [
+          1,
+          2,
+          4
+        ]
+      },
+      {
+        "x": 0.3,
+        "y": 0.5,
+        "width": 0.4,
+        "height": 0.5,
+        "groups": [
+          1,
+          2,
+          4
+        ]
+      },
+      {
+        "x": 0.7,
+        "y": 0.0,
+        "width": 0.3,
+        "height": 0.5,
+        "groups": [
+          2,
+          5
+        ]
+      },
+      {
+        "x": 0.7,
+        "y": 0.5,
+        "width": 0.3,
+        "height": 0.5,
+        "groups": [
+          2,
+          5
+        ]
+      }
+    ]
+  }
+]

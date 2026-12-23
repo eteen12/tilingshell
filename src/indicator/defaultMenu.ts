@@ -1,4 +1,4 @@
-import { GObject, St, Clutter, Gio } from '../gi/ext';
+import { GObject, St, Clutter, Gio, GLib } from '../gi/ext';
 import SignalHandling from '../utils/signalHandling';
 import Indicator from './indicator';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -24,26 +24,29 @@ import { createButton, createIconButton } from './utils';
 const debug = logger('DefaultMenu');
 
 class LayoutsRow extends St.BoxLayout {
-    static { registerGObjectClass(this, {
-        GTypeName: 'LayoutsRow',
-        Signals: {
-            'selected-layout': {
-                param_types: [GObject.TYPE_STRING],
+    static {
+        registerGObjectClass(this, {
+            GTypeName: 'LayoutsRow',
+            Signals: {
+                'selected-layout': {
+                    param_types: [GObject.TYPE_STRING],
+                },
             },
-        },
-    })};
+        });
+    }
 
     private _layoutsBox: St.BoxLayout;
     private _layoutsButtons: LayoutButton[];
     private _label: St.Label;
+    private _dimensions: St.Label;
     private _monitor: Monitor;
 
     constructor(
         parent: Clutter.Actor,
         layouts: Layout[],
         selectedId: string,
-        showMonitorName: boolean,
         monitor: Monitor,
+        previewScale: number
     ) {
         super({
             xAlign: Clutter.ActorAlign.CENTER,
@@ -62,32 +65,43 @@ class LayoutsRow extends St.BoxLayout {
         });
         this._monitor = monitor;
         this._label = new St.Label({
-            text: `${_('Monitor')} ${this._monitor.index + 1}`,
+            text:
+                monitor.width < monitor.height
+                    ? _('Portrait display')
+                    : _('Landscape display'),
             styleClass: 'monitor-layouts-title',
         });
         this.add_child(this._label);
-        if (!showMonitorName) this._label.hide();
+        this._label.style = 'font-weight: bold;';
         this.add_child(this._layoutsBox);
-
+        this._dimensions = new St.Label({
+            text: `${monitor.width} × ${monitor.height}`,
+            styleClass: 'monitor-layouts-title',
+            style: 'color: rgba(255,255,255,0.75);',
+        });
+        this.add_child(this._dimensions);
         parent.add_child(this);
-
-        const selectedIndex = layouts.findIndex((lay) => lay.id === selectedId);
+        const selectedIndex = layouts.findIndex(lay => lay.id === selectedId);
         const hasGaps = Settings.get_inner_gaps(1).top > 0;
-
-        const layoutHeight: number = 36;
-        const layoutWidth: number = 64; // 16:9 ratio. -> (16*layoutHeight) / 9 and then rounded to int
-
+        const layoutHeight = Math.max(
+            1,
+            Math.round(monitor.height * previewScale)
+        );
+        const layoutWidth = Math.max(
+            1,
+            Math.round(monitor.width * previewScale)
+        );
         this._layoutsButtons = layouts.map((lay, ind) => {
             const btn = new LayoutButton(
                 this._layoutsBox,
                 lay,
                 hasGaps ? 2 : 0,
                 layoutHeight,
-                layoutWidth,
+                layoutWidth
             );
             btn.connect(
                 'clicked',
-                () => !btn.checked && this.emit('selected-layout', lay.id),
+                () => !btn.checked && this.emit('selected-layout', lay.id)
             );
             if (ind === selectedIndex) btn.set_checked(true);
             return btn;
@@ -96,52 +110,21 @@ class LayoutsRow extends St.BoxLayout {
 
     public selectLayout(selectedId: string) {
         const selectedIndex = GlobalState.get().layouts.findIndex(
-            (lay) => lay.id === selectedId,
+            lay => lay.id === selectedId
         );
         this._layoutsButtons.forEach((btn, ind) =>
-            btn.set_checked(ind === selectedIndex),
+            btn.set_checked(ind === selectedIndex)
         );
     }
 
     public updateMonitorName(
-        showMonitorName: boolean,
-        monitorsDetails: {
-            name: string;
-            index?: number;
-            x?: number;
-            y?: number;
-            height?: number;
-            width?: number;
-        }[],
+        displays: { x: number; y: number; name: string; dimensions: string }[]
     ) {
-        if (!showMonitorName) this._label.hide();
-        else this._label.show();
-
-        debug(`updateMonitorName: monitor=${this._monitor.index}, x=${this._monitor.x}, y=${this._monitor.y}`);
-        debug(`updateMonitorName: monitorsDetails=${JSON.stringify(monitorsDetails)}`);
-
-        // Try to match by index first, then fall back to coordinates
-        let details = monitorsDetails.find(
-            (m) => m.index === this._monitor.index,
-        );
-        if (details) {
-            debug(`updateMonitorName: matched by index ${this._monitor.index}`);
-        }
-        if (!details) {
-            details = monitorsDetails.find(
-                (m) => m.x === this._monitor.x && m.y === this._monitor.y,
-            );
-            if (details) {
-                debug(`updateMonitorName: matched by coordinates (${this._monitor.x}, ${this._monitor.y})`);
-            }
-        }
-        if (!details) {
-            debug(`updateMonitorName: no match found for monitor ${this._monitor.index}`);
-            return;
-        }
-
-        debug(`updateMonitorName: setting label to "${details.name}"`);
-        this._label.set_text(details.name);
+        const m = this._monitor;
+        const display = displays.find(d => d.x === m.x && d.y === m.y);
+        if (!display) return;
+        this._label.set_text(display.name);
+        if (display.dimensions) this._dimensions.set_text(display.dimensions);
     }
 }
 
@@ -155,7 +138,11 @@ export default class DefaultMenu implements CurrentMenu {
     private _children: St.Widget[];
     private _openPrefsFn: () => void;
 
-    constructor(indicator: Indicator, enableScalingFactor: boolean, openPrefsFn: () => void) {
+    constructor(
+        indicator: Indicator,
+        enableScalingFactor: boolean,
+        openPrefsFn: () => void
+    ) {
         this._indicator = indicator;
         this._signals = new SignalHandling();
         this._openPrefsFn = openPrefsFn;
@@ -174,15 +161,15 @@ export default class DefaultMenu implements CurrentMenu {
         });
         layoutsPopupMenu.add_child(this._container);
         (this._indicator.menu as PopupMenu.PopupMenu).addMenuItem(
-            layoutsPopupMenu,
+            layoutsPopupMenu
         );
 
         if (enableScalingFactor) {
             const monitor = Main.layoutManager.findMonitorForActor(
-                this._container,
+                this._container
             );
             const scalingFactor = getMonitorScalingFactor(
-                monitor?.index ?? Main.layoutManager.primaryIndex,
+                monitor?.index ?? Main.layoutManager.primaryIndex
             );
             enableScalingFactorSupport(this._container, scalingFactor);
         }
@@ -196,7 +183,7 @@ export default class DefaultMenu implements CurrentMenu {
             Settings.KEY_SETTING_LAYOUTS_JSON,
             () => {
                 this._drawLayouts();
-            },
+            }
         );
         this._signals.connect(Settings, Settings.KEY_INNER_GAPS, () => {
             this._drawLayouts();
@@ -221,7 +208,7 @@ export default class DefaultMenu implements CurrentMenu {
                             : GlobalState.get().layouts[0].id;
                     this._layoutsRows[index].selectLayout(selectedId);
                 });
-            },
+            }
         );
 
         this._signals.connect(
@@ -238,127 +225,117 @@ export default class DefaultMenu implements CurrentMenu {
                             : GlobalState.get().layouts[0].id;
                     this._layoutsRows[index].selectLayout(selectedId);
                 });
-            },
+            }
         );
 
         this._signals.connect(Main.layoutManager, 'monitors-changed', () => {
-            if (!enableScalingFactor) return;
-
-            const monitor = Main.layoutManager.findMonitorForActor(
-                this._container,
-            );
-            const scalingFactor = getMonitorScalingFactor(
-                monitor?.index ?? Main.layoutManager.primaryIndex,
-            );
-            enableScalingFactorSupport(this._container, scalingFactor);
-
-            this._updateScaling();
-            if (this._layoutsRows.length !== getMonitors().length)
-                this._drawLayouts();
-
-            // compute monitors details and update labels asynchronously (if we have successful results...)
-            this._computeMonitorsDetails();
+            if (enableScalingFactor) {
+                const monitor = Main.layoutManager.findMonitorForActor(
+                    this._container
+                );
+                enableScalingFactorSupport(
+                    this._container,
+                    getMonitorScalingFactor(
+                        monitor?.index ?? Main.layoutManager.primaryIndex
+                    )
+                );
+                this._scalingFactor = getScalingFactorOf(this._container)[1];
+            }
+            // Rotation and resolution changes can leave the monitor count unchanged.
+            this._drawLayouts();
         });
-
-        // compute monitors details and update labels asynchronously (if we have successful results...)
-        this._computeMonitorsDetails();
-
         const buttonsPopupMenu = this._buildEditingButtonsRow();
         (this._indicator.menu as PopupMenu.PopupMenu).addMenuItem(
-            buttonsPopupMenu,
+            buttonsPopupMenu
         );
         this._children.push(buttonsPopupMenu);
     }
 
     // compute monitors details and update labels asynchronously (if we have successful results...)
     private _computeMonitorsDetails() {
-        if (getMonitors().length === 1) {
-            this._layoutsRows.forEach((lr) => lr.updateMonitorName(false, []));
-            return;
-        }
-
-        // GNOME 49+ has Meta.Monitor with get_display_name()
-        const monitorsDetails: {
-            name: string;
-            index: number;
-            x: number;
-            y: number;
-        }[] | undefined = this._get_display_name();
-
-        if (monitorsDetails) {
-            this._layoutsRows.forEach((lr) =>
-                lr.updateMonitorName(true, monitorsDetails),
-            );
-            return;
-        }
-
-        // Fallback for GNOME < 49: use subprocess with Gdk
-        try {
-            // Since Gdk.Monitor has monitor's name but we can't import Gdk into gnome-shell, we run a gjs code in a subprocess.
-            // This code will just get all the monitors, printing into JSON format to stdout each monitor's name and geometry.
-            // If we are successfull, we parse the stdout of the subprocess and update monitor's name
-            const proc = Gio.Subprocess.new(
-                ['gjs', '-m', `${this._indicator.path}/monitorDescription.js`],
-                Gio.SubprocessFlags.STDOUT_PIPE |
-                    Gio.SubprocessFlags.STDERR_PIPE,
-            );
-
-            proc.communicate_utf8_async(
-                null,
-                null,
-                (pr: Gio.Subprocess | null, res: Gio.AsyncResult) => {
-                    if (!pr) return;
-
-                    const [, stdout, stderr] = pr.communicate_utf8_finish(res);
-                    if (pr.get_successful()) {
-                        debug(stdout);
-                        const parsedMonitorsDetails = JSON.parse(stdout);
-                        this._layoutsRows.forEach((lr) =>
-                            lr.updateMonitorName(true, parsedMonitorsDetails),
-                        );
-                    } else {
-                        debug('error:', stderr);
+        const rows = this._layoutsRows;
+        const service = 'org.gnome.Mutter.DisplayConfig';
+        Gio.DBus.session.call(
+            service,
+            '/org/gnome/Mutter/DisplayConfig',
+            service,
+            'GetCurrentState',
+            null,
+            null,
+            Gio.DBusCallFlags.NONE,
+            3000,
+            null,
+            (bus, result) => {
+                try {
+                    const [, physical, logical] = bus
+                        .call_finish(result)
+                        .deepUnpack() as [
+                        number,
+                        [
+                            string[],
+                            [
+                                string,
+                                number,
+                                number,
+                                number,
+                                number,
+                                number,
+                                Record<string, GLib.Variant>,
+                            ][],
+                            Record<string, GLib.Variant>,
+                        ][],
+                        [number, number, number, number, boolean, string[][]][],
+                    ];
+                    if (this._layoutsRows !== rows) return;
+                    const displays = logical.map(
+                        ([x, y, , transform, , outputs]) => {
+                            const [connector, , model] = outputs[0];
+                            const [, modes, props] = physical.find(
+                                ([spec]) => spec[0] === connector
+                            )!;
+                            const mode = modes.find(m =>
+                                m[6]['is-current']?.deepUnpack()
+                            );
+                            const description =
+                                (props[
+                                    'display-name'
+                                ]?.deepUnpack() as string) || connector;
+                            const brand = description.split(' ')[0];
+                            const name =
+                                model &&
+                                model !== 'unknown' &&
+                                !description.includes(model)
+                                    ? model
+                                          .toLowerCase()
+                                          .startsWith(brand.toLowerCase())
+                                        ? model
+                                        : `${brand} ${model}`
+                                    : description;
+                            const [w, h] = mode
+                                ? transform % 2
+                                    ? [mode[2], mode[1]]
+                                    : [mode[1], mode[2]]
+                                : [null, null];
+                            return {
+                                x,
+                                y,
+                                name,
+                                dimensions: w ? `${w} × ${h}` : '',
+                                connector,
+                            };
+                        }
+                    );
+                    const names = displays.map(d => d.name);
+                    for (const d of displays) {
+                        if (names.filter(name => name === d.name).length > 1)
+                            d.name += ` · ${d.connector}`;
                     }
-                },
-            );
-        } catch (e) {
-            debug(e);
-        }
-    }
-
-    // Use GNOME 49+'s Meta.Monitor with get_display_name()
-    private _get_display_name() {
-        const monitorManager = global.backend.get_monitor_manager();
-        if (!monitorManager.get_logical_monitors) return undefined;
-
-        const logicalMonitors = monitorManager.get_logical_monitors();
-        if (!logicalMonitors || logicalMonitors.length <= 0) return undefined;
-
-        const monitorsDetails: {
-            name: string;
-            index: number;
-            x: number;
-            y: number;
-        }[] = [];
-        logicalMonitors.forEach(logicalMonitor => {
-            const metaMonitors = logicalMonitor.get_monitors();
-            if (metaMonitors.length <= 0) return;
-
-            const metaMonitor = metaMonitors[0];
-            if (!metaMonitor.get_display_name) return;
-
-            // MetaLogicalMonitor has x, y as direct properties
-            const x = (logicalMonitor as any).x ?? 0;
-            const y = (logicalMonitor as any).y ?? 0;
-            monitorsDetails.push({
-                name: metaMonitor.get_display_name(),
-                index: logicalMonitor.get_number(),
-                x,
-                y,
-            });
-        });
-
-        return monitorsDetails;
+                    rows.forEach(row => row.updateMonitorName(displays));
+                } catch (error) {
+                    debug(String(error));
+                }
+            }
+        );
     }
 
     private _updateScaling() {
@@ -381,25 +358,25 @@ export default class DefaultMenu implements CurrentMenu {
         const editLayoutsBtn = createButton(
             'edit-symbolic',
             `${_('Edit Layouts')}...`,
-            this._indicator.path,
+            this._indicator.path
         );
         editLayoutsBtn.connect('clicked', () =>
-            this._indicator.openLayoutEditor(),
+            this._indicator.openLayoutEditor()
         );
         buttonsBoxLayout.add_child(editLayoutsBtn);
         const newLayoutBtn = createButton(
             'add-symbolic',
             `${_('New Layout')}...`,
-            this._indicator.path,
+            this._indicator.path
         );
         newLayoutBtn.connect('clicked', () =>
-            this._indicator.newLayoutOnClick(true),
+            this._indicator.newLayoutOnClick(true)
         );
         buttonsBoxLayout.add_child(newLayoutBtn);
 
         const prefsBtn = createIconButton(
             'prefs-symbolic',
-            this._indicator.path,
+            this._indicator.path
         );
         prefsBtn.connect('clicked', () => {
             this._openPrefsFn();
@@ -423,7 +400,10 @@ export default class DefaultMenu implements CurrentMenu {
         const selected_layouts = Settings.get_selected_layouts();
         const ws_index = global.workspaceManager.get_active_workspace_index();
         const monitors = getMonitors();
-        this._layoutsRows = monitors.map((monitor) => {
+        const previewScale = Math.min(
+            ...monitors.map(m => Math.min(96 / m.width, 128 / m.height))
+        );
+        this._layoutsRows = monitors.map(monitor => {
             const ws_selected_layouts =
                 ws_index < selected_layouts.length
                     ? selected_layouts[ws_index]
@@ -436,27 +416,28 @@ export default class DefaultMenu implements CurrentMenu {
                 this._container,
                 layouts,
                 selectedId,
-                monitors.length > 1,
                 monitor,
+                previewScale
             );
             row.connect(
                 'selected-layout',
                 (r: LayoutsRow, layoutId: string) => {
                     this._indicator.selectLayoutOnClick(
                         monitor.index,
-                        layoutId,
+                        layoutId
                     );
-                },
+                }
             );
             return row;
         });
+        this._computeMonitorsDetails();
     }
 
     public destroy() {
         this._signals.disconnect();
-        this._layoutsRows.forEach((lr) => lr.destroy());
+        this._layoutsRows.forEach(lr => lr.destroy());
         this._layoutsRows = [];
-        this._children.forEach((c) => c.destroy());
+        this._children.forEach(c => c.destroy());
         this._children = [];
     }
 }

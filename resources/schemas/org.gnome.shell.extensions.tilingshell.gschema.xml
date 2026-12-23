@@ -13,12 +13,12 @@
             <description>Hold CTRL while moving a window to tile it.</description>
         </key>
         <key name="tiling-system-activation-key" type="as">
-            <default>[]</default>
+            <default>['-1']</default>
             <summary>Tiling system activation key</summary>
             <description>Which key to hold while moving a window to activate the tiling system.</description>
         </key>
         <key name="tiling-system-deactivation-key" type="as">
-            <default>[]</default>
+            <default>['0']</default>
             <summary>Tiling system deactivation key</summary>
             <description>Which key to hold while moving a window to deactivate the tiling system.</description>
         </key>
@@ -38,12 +38,12 @@
             <description>Shows an indicator on top panel.</description>
         </key>
         <key name="inner-gaps" type="u">
-            <default>16</default>
+            <default>0</default>
             <summary>Inner gaps</summary>
             <description>Internal gaps between tiles in a layout.</description>
         </key>
         <key name="outer-gaps" type="u">
-            <default>8</default>
+            <default>0</default>
             <summary>Outer gaps</summary>
             <description>External gaps between the layout and the monitor borders.</description>
         </key>

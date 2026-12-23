@@ -1,5 +1,5 @@
 {
-  "name": "Tiling Shell",
+  "name": "Tiling Shell — Monitor Layouts",
   "description": "Extend Gnome Shell with advanced tiling window management. Supports multiple monitors, Windows 11 Snap Assistant, Fancy Zones, automatic tiling, keyboard shortcuts, customised tiling layouts and more!",
   "uuid": "tilingshell@ferrarodomenico.com",
   "shell-version": [
@@ -16,7 +16,7 @@
   ],
   "version": 99,
   "version-name": "18.0",
-  "url": "https://github.com/domferr/tilingshell",
+  "url": "https://github.com/eteen12/tilingshell",
   "settings-schema": "org.gnome.shell.extensions.tilingshell",
   "gettext-domain": "tilingshell",
   "donations": {
